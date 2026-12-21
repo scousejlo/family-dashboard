@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Family dashboard</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<!-- Full-screen when added to the iPad Home Screen -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Family">
+
+<script>
+/* =====================================================================
+   SETTINGS - edit everything in this block, then save and re-upload.
+   ===================================================================== */
+var CONFIG = {
+
+  familyName: "The Lomas Family",
+
+  /* 1) CALENDAR
+     Google Calendar > Settings > (your family calendar) > "Integrate calendar"
+     > copy the "Embed code" src URL (starts https://calendar.google.com/calendar/embed?src=...).
+     Tip: in Google's "Customise" link you can add several calendars into one embed,
+     pick the colours and choose Week/Month/Agenda view.
+     The calendar must be public, OR the iPad's Safari must be signed in to that Google account. */
+  calendarUrl: "https://calendar.google.com/calendar/embed?src=b90fpj7flnidol24m07kferseg%40group.calendar.google.com&ctz=Europe%2FLondon&mode=WEEK&wkst=2&showTitle=0&showPrint=0&showCalendars=0&showTz=0&bgcolor=%23f9f6f0",
+
+  /* 2) BINS - LIVE from St Helens Council
+     A daily GitHub job (.github/workflows/bins.yml) looks up your address on the
+     council website and saves the dates to bins.json next to this file.
+     The colour of each bin is picked from words in the council's bin name. */
+  liveBinsUrl: "bins.json",
+  binColours: [
+    { match: "grey|gray|black|general|residual|refuse", colour: "#4a4a4a" },
+    { match: "blue",                                    colour: "#1f6fd1" },
+    { match: "brown|garden",                            colour: "#8a5a2b" },
+    { match: "green",                                   colour: "#3f8f3a" },
+    { match: "red|burgundy|maroon",                     colour: "#b3261e" },
+    { match: "food|caddy",                              colour: "#6b4f2a" },
+    { match: "box|glass|plastic|recycl",                colour: "#178f8f" }
+  ],
+
+  /* BACKUP SCHEDULE - only used if bins.json can't be loaded.
+     day: 0=Sun 1=Mon 2=Tue 3=Wed 4=Thu 5=Fri 6=Sat
+     everyWeeks: 1 = weekly, 2 = fortnightly, etc.
+     firstDate: ANY date you know that bin was collected (YYYY-MM-DD) - used to work out alternating weeks. */
+  bins: [
+    { name: "General waste", colour: "#3a3a3a", day: 2, everyWeeks: 2, firstDate: "2026-12-15" },
+    { name: "Recycling",     colour: "#1f6fd1", day: 2, everyWeeks: 2, firstDate: "2026-12-22" },
+    { name: "Garden",        colour: "#3f8f3a", day: 2, everyWeeks: 2, firstDate: "2026-12-22" },
+    { name: "Food caddy",    colour: "#8a5a2b", day: 2, everyWeeks: 1, firstDate: "2026-12-15" }
+  ],
+
+  /* Bank-holiday changes: "normal date": "moved-to date". Leave empty if none. */
+  binChanges: {
+    "2026-12-29": "2026-12-30",
+    "2027-01-05": "2027-01-06"
+  },
+
+  /* 3) NOTEPAD - pen colours for the handwritten note (first is the default). */
+  penColours: ["#1d2b2d", "#1f6fd1", "#c0392b", "#2e8b57"],
+
+  /* 4) WEATHER - free forecast from Open-Meteo (no account or key needed).
+     Set to your home's location. Default is St Helens town centre. */
+  weatherPlace: "St Helens",
+  latitude: 53.4539,
+  longitude: -2.7375,
+
+  /* Dim the screen overnight (24h clock). Set nightStart to -1 to turn off. */
+  nightStart: 22,
+  nightEnd: 6
+};
+</script>
+
+<style>
+html, body { margin: 0; padding: 0; height: 100%; }
+* { -webkit-box-sizing: border-box; box-sizing: border-box; }
+body {
+  background: #0f2a2e; color: #f4efe6;
+  font-family: -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif;
+  font-size: 16px; overflow: hidden;
+  -webkit-user-select: none; user-select: none;
+  -webkit-text-size-adjust: 100%;
+}
+.wrap {
+  height: 100%; padding: 14px;
+  padding-top: 14px; padding-top: env(safe-area-inset-top, 14px);
+  display: -webkit-box; display: -webkit-flex; display: flex;
+  -webkit-flex-direction: column; flex-direction: column;
+}
+header {
+  display: -webkit-flex; display: flex; -webkit-align-items: baseline; align-items: baseline;
+  -webkit-justify-content: space-between; justify-content: space-between;
+  padding: 0 4px 10px;
+}
+#clock { font-size: 52px; font-weight: 200; letter-spacing: -1px; line-height: 1; }
+#date { font-size: 22px; font-weight: 300; color: #cfe3df; }
+#fam { font-size: 15px; color: #8fb3ad; }
+.main {
+  -webkit-flex: 1; flex: 1; min-height: 0;
+  display: -webkit-flex; display: flex;
+}
+.left {
+  -webkit-flex: 0.95; flex: 0.95; margin-right: 12px; min-width: 0;
+  display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column;
+}
+.side { -webkit-flex: none; flex: none; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; }
+.right {
+  -webkit-flex: 1; flex: 1; min-width: 0;
+  display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column;
+}
+.card {
+  background: #f9f6f0; color: #1d2b2d; border-radius: 16px; overflow: hidden;
+  position: relative;
+}
+#cal { -webkit-flex: 1; flex: 1; min-height: 200px; }
+iframe { border: 0; width: 100%; height: 100%; display: block; }
+.empty {
+  position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+  display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center;
+  -webkit-justify-content: center; justify-content: center;
+  text-align: center; padding: 24px; color: #5b6b6c; font-size: 15px; line-height: 1.5;
+}
+.empty b { display: block; color: #1d2b2d; font-size: 18px; margin-bottom: 4px; }
+@media (orientation: portrait) {
+  .main { -webkit-flex-direction: column; flex-direction: column; }
+  .left { margin: 0 0 12px; -webkit-flex: 1.5; flex: 1.5; }
+  .right { -webkit-flex-direction: row; flex-direction: row; -webkit-flex: 1; flex: 1; }
+  #note { margin: 0 12px 0 0 !important; min-height: 0 !important; }
+  .side { -webkit-flex: 1; flex: 1; }
+  #wx { -webkit-flex: 1 !important; flex: 1 !important; }
+  .wdays { -webkit-flex-wrap: wrap; flex-wrap: wrap; }
+}
+</style>
+</head>
+<body>
+<div class="wrap" id="wrap">
+
+<header>
+  <div><div id="clock">--:--</div></div>
+  <div style="text-align:right"><div id="date"></div><div id="fam"></div></div>
+</header>
+
+<div class="main">
+  <!-- CALENDAR -->
+  <div class="left">
+    <div class="card" id="cal"></div>
+  </div>
+
+  <div class="right">
+<!-- NOTEPAD (top of right column) -->
+    <style>
+    #note { -webkit-flex: 1; flex: 1; min-height: 200px; margin-bottom: 12px; background: #fffdf6; }
+    #pad {
+      position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: block;
+      touch-action: none; -ms-touch-action: none; cursor: crosshair;
+      background-image: linear-gradient(#e8e1d2 1px, transparent 1px); background-size: 100% 34px; background-position: 0 44px;
+    }
+    #hint { position: absolute; left: 16px; top: 62px; font-size: 15px; color: #9aa6a6; pointer-events: none; }
+    .tools {
+      position: absolute; right: 8px; top: 8px; display: -webkit-flex; display: flex;
+      -webkit-align-items: center; align-items: center;
+    }
+    .tools button {
+      -webkit-appearance: none; appearance: none; border: 0; margin-left: 6px; font: inherit; font-size: 14px;
+      min-width: 44px; height: 44px; border-radius: 22px; background: #efe9de; color: #1d2b2d; padding: 0 12px;
+    }
+    .tools .pen { min-width: 0; width: 30px; height: 30px; padding: 0; border-radius: 50%; border: 3px solid #fffdf6; box-shadow: 0 0 0 1px #d6cdbb; }
+    .tools .pen.on { box-shadow: 0 0 0 2px #1d2b2d; }
+    .tools #clr { background: #b3261e; color: #fff; font-weight: 600; }
+    .tools #clr.sure { background: #7a1410; }
+    #wx { -webkit-flex: none; flex: none; padding: 12px 16px; }
+    .wnow { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; }
+    .wnow svg { width: 54px; height: 54px; margin-right: 10px; }
+    .wt { font-size: 40px; font-weight: 300; line-height: 1; }
+    .wd { margin-left: 12px; font-size: 14px; color: #5b6b6c; line-height: 1.35; }
+    .wd b { color: #1d2b2d; font-size: 15px; }
+    .wdays { display: -webkit-flex; display: flex; margin-top: 8px; }
+    .wday { -webkit-flex: 1; flex: 1; text-align: center; font-size: 13px; min-width: 0; }
+    .wday svg { width: 28px; height: 28px; display: block; margin: 2px auto; }
+    .wday .hi { font-weight: 700; font-size: 14px; } .wday .lo { color: #5b6b6c; }
+    .wday .rn { color: #1f6fd1; font-size: 12px; }
+    #wx .empty { position: static; padding: 20px; }
+    #night {
+      position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: #000;
+      opacity: 0; pointer-events: none; -webkit-transition: opacity 2s; transition: opacity 2s;
+    }
+    #night.on { opacity: .82; pointer-events: auto; }
+    </style>
+    <!-- NOTEPAD -->
+    <div class="card" id="note">
+      <canvas id="pad"></canvas>
+      <div id="hint">Write a note…</div>
+      <div class="tools"><span id="pens"></span><button id="undo" type="button">Undo</button><button id="clr" type="button">Clear</button></div>
+    </div>
+    <div class="side">
+    <style>
+    #bins { padding: 12px 16px; margin-bottom: 12px; }
+    .bhead { display: -webkit-flex; display: flex; -webkit-align-items: baseline; align-items: baseline;
+      -webkit-justify-content: space-between; justify-content: space-between; }
+    #bins h2 { margin: 0; font-size: 18px; font-weight: 700; }
+    #bwhen { font-size: 13px; font-weight: 700; padding: 3px 10px; border-radius: 99px; background: #efe9de; color: #5b6b6c; white-space: nowrap; }
+    #bwhen.out { background: #e0a100; color: #1d2b2d; }
+    #bwhen.today { background: #0f2a2e; color: #f4efe6; }
+    #bday { font-size: 15px; margin: 4px 0 6px; color: #5b6b6c; }
+    #bday b { color: #1d2b2d; }
+    #blist .pill {
+      display: inline-block; padding: 4px 12px; border-radius: 99px; color: #fff;
+      font-size: 15px; font-weight: 600; margin: 3px 6px 3px 0;
+    }
+    #bsrc { margin-top: 6px; font-size: 12px; color: #5b6b6c; }
+    </style>
+    <!-- BINS: next collection day only -->
+    <div class="card" id="bins">
+      <div class="bhead"><h2>Bins</h2><span id="bwhen"></span></div>
+      <div id="bday">Loading collection dates…</div>
+      <div id="blist"></div>
+      <div id="bsrc"></div>
+    </div>
+    <!-- WEATHER -->
+    <div class="card" id="wx"><div class="empty">Loading weather…</div></div>
+    </div>
+  </div>
+</div>
+</div>
+<div id="night"></div>
+
+<script>
+(function () {
+  var C = CONFIG;
+  var DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  var MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return "&#" + c.charCodeAt(0) + ";"; }); }
+  function pad(n) { return n < 10 ? "0" + n : "" + n; }
+  function parse(s) { var p = s.split("-"); return new Date(+p[0], +p[1] - 1, +p[2]); }
+  function key(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+  function addDays(d, n) { return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); }
+  function dayDiff(a, b) { return Math.round((b - a) / 864e5); }
+  function startOfDay(d) { return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
+
+  /* ---------- clock + night dimming ---------- */
+  function tick() {
+    var now = new Date();
+    $("clock").innerHTML = pad(now.getHours()) + ":" + pad(now.getMinutes());
+    $("date").innerHTML = fullDay(now);
+    $("fam").innerHTML = esc(C.familyName || "");
+    var h = now.getHours(), night = false;
+    if (C.nightStart >= 0) night = C.nightStart > C.nightEnd ? (h >= C.nightStart || h < C.nightEnd) : (h >= C.nightStart && h < C.nightEnd);
+    $("night").className = night ? "on" : "";
+  }
+  function fullDay(d) {
+    var names = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+    return names[d.getDay()] + " " + d.getDate() + " " + MONTHS[d.getMonth()];
+  }
+  $("night").addEventListener("click", function () { $("night").className = ""; });
+
+  /* ---------- calendar ---------- */
+  function calendar() {
+    if (C.calendarUrl) {
+      var u = C.calendarUrl;
+      if (u.indexOf("ctz=") < 0) u += (u.indexOf("?") < 0 ? "?" : "&") + "ctz=Europe%2FLondon";
+      $("cal").innerHTML = '<iframe src="' + esc(u) + '" scrolling="no"></iframe>';
+    } else {
+      $("cal").innerHTML = '<div class="empty"><div><b>Family calendar</b>Add your Google Calendar embed link to <i>calendarUrl</i> in the settings at the top of this file.</div></div>';
+    }
+  }
+
+  /* ---------- bins ---------- */
+  var live = null;          // { updated: "...", bins: [{ type, date: "YYYY-MM-DD" }] } from bins.json
+  var liveFailed = false;
+
+  function loadLiveBins() {
+    if (!C.liveBinsUrl) { liveFailed = true; bins(); return; }
+    var x = new XMLHttpRequest();
+    x.open("GET", C.liveBinsUrl + (C.liveBinsUrl.indexOf("?") < 0 ? "?" : "&") + "t=" + new Date().getTime(), true);
+    x.onreadystatechange = function () {
+      if (x.readyState !== 4) return;
+      try {
+        var d = JSON.parse(x.responseText);
+        if (x.status === 200 && d && d.bins && d.bins.length) { live = d; liveFailed = false; }
+        else liveFailed = true;
+      } catch (e) { liveFailed = true; }
+      bins();
+    };
+    x.send();
+  }
+
+  function colourFor(name) {
+    var list = C.binColours || [];
+    for (var i = 0; i < list.length; i++)
+      if (new RegExp(list[i].match, "i").test(name)) return list[i].colour;
+    return "#0f6f6a";
+  }
+
+  // Returns { "YYYY-MM-DD": [ {name, colour}, ... ] } covering from..to
+  function collections(from, to) {
+    var byDay = {}, k;
+    if (live) {
+      for (var i = 0; i < live.bins.length; i++) {
+        var it = live.bins[i], d = parse(it.date);
+        if (d < from || d > to) continue;
+        k = key(d);
+        (byDay[k] = byDay[k] || []).push({ name: it.type, colour: colourFor(it.type) });
+      }
+      return byDay;
+    }
+    var moves = C.binChanges || {};
+    for (var b = 0; b < C.bins.length; b++) {
+      var bin = C.bins[b], first = parse(bin.firstDate), every = (bin.everyWeeks || 1) * 7;
+      for (var dd = addDays(from, -14); dd <= addDays(to, 14); dd = addDays(dd, 1)) {
+        if (dd.getDay() !== bin.day) continue;
+        var diff = dayDiff(first, dd);
+        if (((diff % every) + every) % every !== 0) continue;
+        var actual = moves[key(dd)] ? parse(moves[key(dd)]) : dd;
+        if (actual < from || actual > to) continue;
+        k = key(actual);
+        (byDay[k] = byDay[k] || []).push({ name: bin.name, colour: bin.colour });
+      }
+    }
+    return byDay;
+  }
+
+  function pills(list) {
+    var s = "";
+    for (var i = 0; i < list.length; i++) s += '<span class="pill" style="background:' + esc(list[i].colour) + '">' + esc(list[i].name) + "</span>";
+    return s;
+  }
+
+  function bins() {
+    var today = startOfDay(new Date());
+    var offset = (today.getDay() + 6) % 7;          // Monday-based week
+    var mon = addDays(today, -offset), sun = addDays(mon, 6);
+    var byDay = collections(mon, addDays(today, 35));
+
+    // Find the next collection day (today counts until the end of the day)
+    var nextDay = null, list = null;
+    for (var n = 0; n <= 35; n++) {
+      var nd = addDays(today, n);
+      if (byDay[key(nd)]) { nextDay = nd; list = byDay[key(nd)]; break; }
+    }
+    var when = $("bwhen");
+    if (nextDay) {
+      var rel = dayDiff(today, nextDay);
+      $("bday").innerHTML = "Collected <b>" + fullDay(nextDay) + "</b>";
+      $("blist").innerHTML = pills(list);
+      if (rel === 0) { when.className = "today"; when.innerHTML = "Collection today"; }
+      else if (rel === 1) { when.className = "out"; when.innerHTML = "Put out tonight"; }
+      else { when.className = ""; when.innerHTML = "In " + rel + " days"; }
+    } else {
+      $("bday").innerHTML = "No collections found in the next few weeks.";
+      $("blist").innerHTML = ""; when.className = ""; when.innerHTML = "";
+    }
+
+    var src;
+    if (live) {
+      var u = live.updated ? new Date(live.updated) : null;
+      src = "From St Helens Council" + (u && !isNaN(u) ? ", checked " + u.getDate() + " " + MONTHS[u.getMonth()].slice(0, 3) + " " + pad(u.getHours()) + ":" + pad(u.getMinutes()) : "");
+      if (u && dayDiff(startOfDay(u), today) > 3) src = '<span style="color:#b3261e">Council data is ' + dayDiff(startOfDay(u), today) + ' days old - check the GitHub job</span>';
+    } else if (liveFailed) src = '<span style="color:#b3261e">Live dates unavailable - showing backup schedule</span>';
+    else src = "Loading council dates…";
+    $("bsrc").innerHTML = src;
+  }
+
+  /* ---------- handwriting notepad ---------- */
+  // Strokes are stored with 0-1 coordinates so the note survives rotation and reloads.
+  var KEY = "familyNote.v1", strokes = [], pen = 0, drawing = null, cv = $("pad"), ctx = cv.getContext("2d");
+  try { strokes = JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) { strokes = []; }
+
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(strokes)); } catch (e) {} }
+  function sizePad() {
+    var r = window.devicePixelRatio || 1, w = cv.offsetWidth, h = cv.offsetHeight;
+    cv.width = Math.round(w * r); cv.height = Math.round(h * r);
+    ctx.setTransform(r, 0, 0, r, 0, 0);
+    redraw();
+  }
+  function drawStroke(s) {
+    var w = cv.offsetWidth, h = cv.offsetHeight, p = s.p;
+    ctx.strokeStyle = s.c; ctx.fillStyle = s.c; ctx.lineWidth = s.w; ctx.lineCap = "round"; ctx.lineJoin = "round";
+    if (p.length === 2) { ctx.beginPath(); ctx.arc(p[0] * w, p[1] * h, s.w / 2, 0, 7); ctx.fill(); return; }
+    ctx.beginPath(); ctx.moveTo(p[0] * w, p[1] * h);
+    for (var i = 2; i < p.length - 2; i += 2) {        // smooth with midpoints
+      var mx = (p[i] + p[i + 2]) / 2, my = (p[i + 1] + p[i + 3]) / 2;
+      ctx.quadraticCurveTo(p[i] * w, p[i + 1] * h, mx * w, my * h);
+    }
+    ctx.lineTo(p[p.length - 2] * w, p[p.length - 1] * h);
+    ctx.stroke();
+  }
+  function redraw() {
+    ctx.clearRect(0, 0, cv.offsetWidth, cv.offsetHeight);
+    for (var i = 0; i < strokes.length; i++) drawStroke(strokes[i]);
+    if (drawing) drawStroke(drawing);
+    $("hint").style.display = strokes.length || drawing ? "none" : "block";
+  }
+  function pt(e) {
+    var t = e.touches ? e.touches[0] || e.changedTouches[0] : e, b = cv.getBoundingClientRect();
+    return [(t.clientX - b.left) / b.width, (t.clientY - b.top) / b.height];
+  }
+  function start(e) {
+    e.preventDefault();
+    var q = pt(e);
+    drawing = { c: C.penColours[pen], w: 3.5, p: [q[0], q[1]] };
+    redraw();
+  }
+  function move(e) {
+    if (!drawing) return;
+    e.preventDefault();
+    var q = pt(e), p = drawing.p;
+    var dx = (q[0] - p[p.length - 2]) * cv.offsetWidth, dy = (q[1] - p[p.length - 1]) * cv.offsetHeight;
+    if (dx * dx + dy * dy < 4) return;                // skip tiny moves to keep the note small
+    p.push(Math.round(q[0] * 1e4) / 1e4, Math.round(q[1] * 1e4) / 1e4);
+    redraw();
+  }
+  function end(e) {
+    if (!drawing) return;
+    if (e) e.preventDefault();
+    strokes.push(drawing); drawing = null; save(); redraw();
+  }
+  cv.addEventListener("touchstart", start, false);
+  cv.addEventListener("touchmove", move, false);
+  cv.addEventListener("touchend", end, false);
+  cv.addEventListener("touchcancel", end, false);
+  cv.addEventListener("mousedown", start, false);
+  window.addEventListener("mousemove", move, false);
+  window.addEventListener("mouseup", end, false);
+
+  // pen colours
+  var pensHtml = "";
+  for (var pi = 0; pi < C.penColours.length; pi++)
+    pensHtml += '<button type="button" class="pen' + (pi === 0 ? " on" : "") + '" data-i="' + pi + '" aria-label="Pen colour ' + (pi + 1) + '" style="background:' + esc(C.penColours[pi]) + '"></button>';
+  $("pens").innerHTML = pensHtml;
+  $("pens").addEventListener("click", function (e) {
+    var b = e.target; if (!b.getAttribute("data-i")) return;
+    pen = +b.getAttribute("data-i");
+    var all = $("pens").getElementsByTagName("button");
+    for (var i = 0; i < all.length; i++) all[i].className = "pen" + (i === pen ? " on" : "");
+  });
+  $("undo").addEventListener("click", function () { strokes.pop(); save(); redraw(); });
+
+  // Clear: tap once to arm, tap again within 3 seconds to delete the note
+  var armed = null;
+  $("clr").addEventListener("click", function () {
+    var b = $("clr");
+    if (armed) {
+      clearTimeout(armed); armed = null;
+      strokes = []; save(); redraw();
+      b.className = ""; b.innerHTML = "Clear";
+    } else {
+      b.className = "sure"; b.innerHTML = "Tap again to delete";
+      armed = setTimeout(function () { armed = null; b.className = ""; b.innerHTML = "Clear"; }, 3000);
+    }
+  });
+  window.addEventListener("resize", function () { setTimeout(sizePad, 200); });
+
+  /* ---------- weather ---------- */
+  // WMO weather codes -> label + icon kind
+  function wxKind(c) {
+    if (c === 0) return ["Clear", "sun"];
+    if (c <= 2) return ["Partly cloudy", "part"];
+    if (c === 3) return ["Cloudy", "cloud"];
+    if (c === 45 || c === 48) return ["Fog", "fog"];
+    if (c >= 51 && c <= 57) return ["Drizzle", "rain"];
+    if (c >= 61 && c <= 67) return ["Rain", "rain"];
+    if (c >= 71 && c <= 77) return ["Snow", "snow"];
+    if (c >= 80 && c <= 82) return ["Showers", "rain"];
+    if (c >= 85 && c <= 86) return ["Snow showers", "snow"];
+    if (c >= 95) return ["Thunderstorms", "storm"];
+    return ["", "cloud"];
+  }
+  function icon(kind) {
+    var sun = '<circle cx="18" cy="18" r="7" fill="#f2b705"/><g stroke="#f2b705" stroke-width="2.5" stroke-linecap="round"><path d="M18 4v4M18 28v4M4 18h4M28 18h4M8 8l3 3M25 25l3 3M8 28l3-3M25 11l3-3"/></g>';
+    var cloud = function (x, y, f) { return '<path transform="translate(' + x + ' ' + y + ')" fill="' + f + '" d="M10 26h18a7 7 0 0 0 0-14 9 9 0 0 0-17-2A8 8 0 0 0 10 26z"/>'; };
+    var drops = '<g stroke="#1f6fd1" stroke-width="2.5" stroke-linecap="round"><path d="M14 34l-2 4M21 34l-2 4M28 34l-2 4"/></g>';
+    var flakes = '<g fill="#7fa7c9"><circle cx="13" cy="36" r="2"/><circle cx="21" cy="38" r="2"/><circle cx="29" cy="36" r="2"/></g>';
+    var g = {
+      sun: '<g transform="translate(4 4)">' + sun + '</g>',
+      part: '<g transform="translate(0 -2)">' + sun + '</g>' + cloud(4, 6, "#9fb3b8"),
+      cloud: cloud(2, 2, "#8a9da2"),
+      rain: cloud(2, -4, "#7d9095") + drops,
+      snow: cloud(2, -4, "#9fb3b8") + flakes,
+      fog: cloud(2, -4, "#a7b5b8") + '<g stroke="#a7b5b8" stroke-width="2.5" stroke-linecap="round"><path d="M8 32h28M12 38h22"/></g>',
+      storm: cloud(2, -4, "#5f7076") + '<path fill="#f2b705" d="M22 26l-6 9h5l-3 7 8-10h-5l3-6z"/>'
+    }[kind];
+    return '<svg viewBox="0 0 44 44" aria-hidden="true">' + g + "</svg>";
+  }
+  function weather() {
+    var url = "https://api.open-meteo.com/v1/forecast?latitude=" + C.latitude + "&longitude=" + C.longitude +
+      "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m" +
+      "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max" +
+      "&timezone=Europe%2FLondon&forecast_days=5&wind_speed_unit=mph";
+    var x = new XMLHttpRequest();
+    x.open("GET", url, true);
+    x.onreadystatechange = function () {
+      if (x.readyState !== 4) return;
+      try { if (x.status !== 200) throw 0; drawWeather(JSON.parse(x.responseText)); }
+      catch (e) { if (!$("wx").getAttribute("data-ok")) $("wx").innerHTML = '<div class="empty">Weather unavailable - retrying soon.</div>'; }
+    };
+    x.send();
+  }
+  function drawWeather(d) {
+    var c = d.current, k = wxKind(c.weather_code), dl = d.daily;
+    var h = '<div class="wnow">' + icon(k[1]) + '<div class="wt">' + Math.round(c.temperature_2m) + '°</div>' +
+      '<div class="wd"><b>' + esc(k[0]) + '</b><br>Feels ' + Math.round(c.apparent_temperature) + '° · wind ' +
+      Math.round(c.wind_speed_10m) + ' mph<br>' + esc(C.weatherPlace || "") + '</div></div><div class="wdays">';
+    for (var i = 0; i < dl.time.length; i++) {
+      var dd = parse(dl.time[i]), kk = wxKind(dl.weather_code[i]);
+      h += '<div class="wday"><div>' + (i === 0 ? "Today" : DAYS[dd.getDay()]) + '</div>' + icon(kk[1]) +
+        '<span class="hi">' + Math.round(dl.temperature_2m_max[i]) + '°</span> <span class="lo">' + Math.round(dl.temperature_2m_min[i]) + '°</span>' +
+        '<div class="rn">' + (dl.precipitation_probability_max[i] == null ? "" : dl.precipitation_probability_max[i] + "% rain") + "</div></div>";
+    }
+    $("wx").innerHTML = h + "</div>";
+    $("wx").setAttribute("data-ok", "1");
+  }
+
+  /* ---------- start + housekeeping ---------- */
+  calendar(); bins(); loadLiveBins(); sizePad(); weather(); tick();
+  setInterval(weather, 20 * 60 * 1000);
+  setInterval(tick, 15 * 1000);
+  setInterval(function () {                              // refresh calendar every 30 min, bins hourly-ish
+    var f = $("cal").getElementsByTagName("iframe")[0];
+    if (f) f.src = f.src;
+    loadLiveBins();
+  }, 30 * 60 * 1000);
+  // Reload the whole page at 03:30 each night - keeps old iPads from slowing down / running out of memory
+  setInterval(function () {
+    var n = new Date();
+    if (n.getHours() === 3 && n.getMinutes() === 30) location.reload();
+  }, 60 * 1000);
+})();
+</script>
+</body>
+</html>
