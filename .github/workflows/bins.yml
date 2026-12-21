@@ -1,0 +1,40 @@
+name: Update bin dates
+
+on:
+  schedule:
+    - cron: "17 5 * * *"     # every day at about 05:17 UK winter time (GitHub runs it in UTC)
+  workflow_dispatch:          # adds a "Run workflow" button for testing
+
+permissions:
+  contents: write
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - uses: browser-actions/setup-chrome@v1
+        with:
+          install-chromedriver: true
+
+      - name: Install the bin scraper
+        run: pip install uk_bin_collection
+
+      - name: Fetch dates from St Helens Council
+        env:
+          BIN_POSTCODE: ${{ secrets.BIN_POSTCODE }}
+          BIN_HOUSE: ${{ secrets.BIN_HOUSE }}
+        run: python scripts/fetch_bins.py
+
+      - name: Save bins.json
+        run: |
+          git config user.name "bin-bot"
+          git config user.email "bin-bot@users.noreply.github.com"
+          git add bins.json
+          git diff --cached --quiet || git commit -m "Update bin dates"
+          git push
