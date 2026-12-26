@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-24T05:59+00:00",
+ "updated": "2026-12-26T05:51+00:00",
  "source": "St Helens Council",
  "bins": [
   {
@@ -97,6 +97,10 @@
   {
    "type": "Recycling",
    "date": "2027-04-14"
+  },
+  {
+   "type": "Recycling",
+   "date": "2027-04-21"
   }
  ]
 }
