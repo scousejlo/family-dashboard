@@ -1,11 +1,7 @@
 {
- "updated": "2026-12-31T06:01+00:00",
+ "updated": "2027-01-01T06:06+00:00",
  "source": "St Helens Council",
  "bins": [
-  {
-   "type": "Recycling",
-   "date": "2026-12-31"
-  },
   {
    "type": "General non-recyclable waste",
    "date": "2027-01-07"
